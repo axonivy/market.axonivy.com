@@ -6,10 +6,13 @@ import type {
 } from "@/data/process-report";
 import type { Lang } from "@/translation/ui";
 import { IconChevronDown } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 type Parameter = { name: string; type: string; description?: string };
 type CallableElement = ProcessElement & { config: { processCall: string } };
+type ProgramElement = ProcessElement & { config: { javaClass: string } };
+type ModelDefinitions = Map<string, ProcessSchema>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -52,19 +55,64 @@ function readParameters(schema: ProcessSchema | null | undefined): Parameter[] {
   });
 }
 
+function modelReferenceName(ref: unknown): string | undefined {
+  const prefix = "#/$defs/";
+  if (typeof ref !== "string" || !ref.startsWith(prefix)) return;
+  const name = ref.slice(prefix.length);
+  if (name && !name.includes("/")) {
+    return name.replaceAll("~1", "/").replaceAll("~0", "~");
+  }
+}
+
 function collectModelReferences(value: unknown, names: Set<string>): void {
   if (Array.isArray(value)) {
     value.forEach((item) => collectModelReferences(item, names));
     return;
   }
   if (!isRecord(value)) return;
-  if (typeof value.$ref === "string" && value.$ref.startsWith("#/$defs/")) {
-    const name = value.$ref.slice("#/$defs/".length);
-    if (name && !name.includes("/")) {
-      names.add(name.replaceAll("~1", "/").replaceAll("~0", "~"));
-    }
-  }
+  const name = modelReferenceName(value.$ref);
+  if (name) names.add(name);
   Object.values(value).forEach((item) => collectModelReferences(item, names));
+}
+
+function referencedModels(
+  definitions: ProcessReport["$defs"],
+  names: Set<string>,
+): ModelDefinitions {
+  const models: ModelDefinitions = new Map();
+  // Set iteration visits newly added names once, including through cycles.
+  for (const name of names) {
+    const definition = definitions?.[name];
+    if (!isRecord(definition)) {
+      throw new Error(`Process report references missing model "${name}"`);
+    }
+    models.set(name, definition);
+    collectModelReferences(definition, names);
+  }
+  return models;
+}
+
+function configurationSchema(
+  program: ProgramElement,
+  models: ModelDefinitions,
+): ProcessSchema | undefined {
+  const userConfig = program.config.userConfig;
+  if (userConfig === undefined) return;
+  if (!isRecord(userConfig) || !isRecord(userConfig.type)) {
+    throw new Error(
+      `Invalid user configuration for "${program.config.javaClass}"`,
+    );
+  }
+  const schema = userConfig.type;
+  if (schema.$ref === undefined) return schema;
+  const name = modelReferenceName(schema.$ref);
+  const definition = name && models.get(name);
+  if (!definition) {
+    throw new Error(
+      `Invalid user configuration reference for "${program.config.javaClass}"`,
+    );
+  }
+  return definition;
 }
 
 function ParameterList({ parameters }: { parameters: Parameter[] }) {
@@ -149,7 +197,36 @@ function simpleTypeNames(signature: string): string {
   );
 }
 
-export default function CallableProcesses({
+function ComponentDetails({
+  title,
+  description,
+  children,
+}: {
+  title: ReactNode;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="group border-border bg-card overflow-hidden rounded-lg border">
+      <summary className="hover:bg-muted/40 focus-visible:outline-ring flex cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-4">
+          <div className="shrink-0">{title}</div>
+          {description && (
+            <p className="text-muted-foreground mt-1 text-sm sm:mt-0">
+              {description}
+            </p>
+          )}
+        </div>
+        <IconChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-border space-y-5 border-t px-4 py-4">
+        {children}
+      </div>
+    </details>
+  );
+}
+
+export default function ProcessComponents({
   report,
   lang,
 }: {
@@ -159,9 +236,28 @@ export default function CallableProcesses({
   const { t } = useTranslation(undefined, { lng: lang });
 
   const processes = new Map<string, CallableElement>();
+  const programs = new Map<string, ProgramElement>();
   const modelNames = new Set<string>();
   for (const element of report.elements) {
     if (!isRecord(element)) throw new Error("Invalid process report element");
+    if (element.type === "ProgramInterface") {
+      if (
+        !isRecord(element.config) ||
+        typeof element.config.javaClass !== "string" ||
+        !element.config.javaClass
+      ) {
+        throw new Error("Invalid ProgramInterface in process report");
+      }
+      const { javaClass } = element.config;
+      if (!programs.has(javaClass)) {
+        programs.set(javaClass, {
+          ...element,
+          config: { ...element.config, javaClass },
+        });
+        collectModelReferences(element.config.userConfig?.type, modelNames);
+      }
+      continue;
+    }
     if (element.type !== "SubProcessCall") continue;
     if (
       typeof element.name !== "string" ||
@@ -179,19 +275,12 @@ export default function CallableProcesses({
       });
     }
   }
-  const models: { name: string; definition: ProcessSchema }[] = [];
-  // Set iteration visits newly added names once, including through cycles.
-  for (const name of modelNames) {
-    const definition = report.$defs?.[name];
-    if (!isRecord(definition)) {
-      throw new Error(`Process report references missing model "${name}"`);
-    }
-    models.push({ name, definition });
-    collectModelReferences(definition, modelNames);
-  }
-  models.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const models = referencedModels(report.$defs, modelNames);
+  const modelEntries = [...models].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
 
-  if (processes.size === 0 && models.length === 0) return null;
+  if (processes.size === 0 && programs.size === 0) return null;
 
   const processGroups = new Map<string, CallableElement[]>();
   for (const process of processes.values()) {
@@ -218,34 +307,20 @@ export default function CallableProcesses({
                       param,
                       result,
                     }) => (
-                      <details
+                      <ComponentDetails
                         key={processCall}
-                        className="group border-border bg-card overflow-hidden rounded-lg border"
+                        title={<ProcessName processCall={processCall} />}
+                        description={description}
                       >
-                        <summary className="hover:bg-muted/40 focus-visible:outline-ring flex cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-                          <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-4">
-                            <div className="shrink-0">
-                              <ProcessName processCall={processCall} />
-                            </div>
-                            {description && (
-                              <p className="text-muted-foreground mt-1 text-sm sm:mt-0">
-                                {description}
-                              </p>
-                            )}
-                          </div>
-                          <IconChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform group-open:rotate-180" />
-                        </summary>
-                        <div className="border-border space-y-5 border-t px-4 py-4">
-                          <ParameterGroup
-                            label={t("productDetails.tabs.inputParameters")}
-                            parameters={readParameters(param)}
-                          />
-                          <ParameterGroup
-                            label={t("productDetails.tabs.outputParameters")}
-                            parameters={readParameters(result)}
-                          />
-                        </div>
-                      </details>
+                        <ParameterGroup
+                          label={t("productDetails.tabs.inputParameters")}
+                          parameters={readParameters(param)}
+                        />
+                        <ParameterGroup
+                          label={t("productDetails.tabs.outputParameters")}
+                          parameters={readParameters(result)}
+                        />
+                      </ComponentDetails>
                     ),
                   )}
                 </div>
@@ -254,11 +329,46 @@ export default function CallableProcesses({
           </div>
         </section>
       )}
-      {models.length > 0 && (
+      {programs.size > 0 && (
+        <section className="space-y-3">
+          <H4>{t("productDetails.tabs.programElements")}</H4>
+          <div className="space-y-2">
+            {[...programs.values()].map((program) => {
+              const {
+                name,
+                description,
+                config: { javaClass },
+              } = program;
+              return (
+                <ComponentDetails
+                  key={javaClass}
+                  title={
+                    <span className="font-semibold">
+                      {name || simpleTypeNames(javaClass)}
+                    </span>
+                  }
+                  description={description}
+                >
+                  <p className="text-muted-foreground text-sm">
+                    <code className="font-code wrap-anywhere">{javaClass}</code>
+                  </p>
+                  <ParameterGroup
+                    label={t("productDetails.tabs.userConfiguration")}
+                    parameters={readParameters(
+                      configurationSchema(program, models),
+                    )}
+                  />
+                </ComponentDetails>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {models.size > 0 && (
         <section className="space-y-3">
           <H5>{t("productDetails.tabs.models")}</H5>
           <div className="space-y-2">
-            {models.map(({ name, definition }) => (
+            {modelEntries.map(([name, definition]) => (
               <details
                 key={name}
                 className="group border-border bg-card overflow-hidden rounded-lg border"

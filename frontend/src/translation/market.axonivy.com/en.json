@@ -129,7 +129,9 @@
       "models": "Models",
       "outputParameters": "Output",
       "processes": "Processes",
-      "setup": "Installation Guide"
+      "programElements": "Program Elements",
+      "setup": "Installation Guide",
+      "userConfiguration": "User Configuration"
     }
   }
 }

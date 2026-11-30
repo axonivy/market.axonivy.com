@@ -1,5 +1,5 @@
 import Changelog from "@/components/changelog";
-import CallableProcesses from "@/components/callable-processes";
+import ProcessComponents from "@/components/process-components";
 import Maven, { type MavenArtifacts } from "@/components/maven";
 import { CodeBlock } from "@/components/ui/code-block";
 import {
@@ -9,7 +9,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Code, H4 } from "@/components/ui/typography";
-import type { ProcessReport } from "@/data/process-report";
+import { isDocumentedElement, type ProcessReport } from "@/data/process-report";
 import type { Readme, ReadmeSections } from "@/data/readme";
 import "@/translation/ui";
 import type { Lang } from "@/translation/ui";
@@ -64,9 +64,7 @@ export default function ProductDetails({
         ),
       })),
     ...(sections?.components ||
-    processReport?.elements.some(
-      (element) => element.type === "SubProcessCall",
-    ) ||
+    processReport?.elements.some(isDocumentedElement) ||
     maven
       ? [
           {
@@ -82,7 +80,7 @@ export default function ProductDetails({
                   />
                 )}
                 {processReport && (
-                  <CallableProcesses report={processReport} lang={lang} />
+                  <ProcessComponents report={processReport} lang={lang} />
                 )}
                 {maven && <Maven {...maven} lang={lang} />}
               </div>
