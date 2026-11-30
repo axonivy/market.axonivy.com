@@ -125,7 +125,9 @@
         }
       },
       "description": "Description",
+      "inputParameters": "Input",
       "models": "Models",
+      "outputParameters": "Output",
       "processes": "Processes",
       "setup": "Installation Guide"
     }

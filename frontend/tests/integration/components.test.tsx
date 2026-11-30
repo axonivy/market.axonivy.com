@@ -8,8 +8,8 @@ import "../../src/translation/ui";
 
 const callableProcesses = [
   {
-    name: "call(String)",
-    processCall: "Jira/GetIssue:call(String)",
+    name: "call(NewIssue)",
+    processCall: "Jira/GetIssue:call(msgraph.connector.NewIssue)",
     description: "Retrieve an issue",
     inputParameters: [
       { name: "issueKey", type: "string", description: "The issue key" },
@@ -66,32 +66,36 @@ describe("Component details", () => {
       />,
     );
 
-    expect(html).toContain("Jira/GetIssue:call(String)");
-    expect(html).toContain("(call(String))");
+    expect(html).toMatch(/<h5[^>]*>Jira<\/h5>/);
+    expect(html).toContain("GetIssue");
+    expect(html).toContain("call(NewIssue)");
+    expect(html).toContain('title="call(msgraph.connector.NewIssue)"');
+    expect(html).not.toContain("(call(String))");
     expect(html).toContain("Retrieve an issue");
-    expect(html).toContain("issueKey: string");
+    expect(html).toContain("issueKey");
+    expect(html).toContain("string");
     expect(html).toContain("The issue key");
     expect(html).toContain("The retrieved issue");
     expect(html).toContain("Models");
     expect(html).toContain("Issue");
-    expect(html).toContain("id: string");
+    expect(html).toContain("id");
     expect(html).toContain("Issue identifier");
-    expect(html).toContain(
-      '<details><summary class="cursor-pointer">Issue</summary>',
+    expect(html).toMatch(
+      /<details[^>]*><summary[^>]*><span[^>]*>Issue<\/span>/,
     );
     expect(html).not.toMatch(/<details[^>]*open/);
-    expect(html.indexOf("issueKey: string")).toBeGreaterThan(
-      html.indexOf("Jira/GetIssue:call(String)"),
+    expect(html.indexOf("issueKey")).toBeGreaterThan(
+      html.indexOf("call(NewIssue)"),
     );
     expect(html.indexOf("Models")).toBeGreaterThan(
-      html.indexOf("Jira/GetIssue:call(String)"),
+      html.indexOf("call(NewIssue)"),
     );
+    expect(html).toContain(">Input<");
+    expect(html).toContain(">Output<");
     expect(html).toMatch(
-      /<li>input<ul[^>]*><li>issueKey: string<p[^>]*>The issue key<\/p><\/li><\/ul><\/li>/,
+      /<summary[^>]*>[\s\S]*call\(NewIssue\)[\s\S]*Retrieve an issue/,
     );
-    expect(html).toMatch(
-      /<li>output<ul[^>]*><li>issue: Issue<p[^>]*>The retrieved issue<\/p><\/li><\/ul><\/li>/,
-    );
+    expect(html).not.toMatch(/<details[^>]*open/);
     expect(html).toContain("Processes");
   });
 
@@ -105,7 +109,8 @@ describe("Component details", () => {
       />,
     );
 
-    expect(html).toContain("Jira/GetIssue:call(String)");
+    expect(html).toMatch(/<h5[^>]*>Jira<\/h5>/);
+    expect(html).toContain("call(String)");
   });
 
   it("places the process before Maven artifacts in the Components tab", () => {
@@ -124,10 +129,31 @@ describe("Component details", () => {
       />,
     );
 
-    const componentPosition = html.indexOf("Jira/GetIssue:call(String)");
+    const componentPosition = html.indexOf("call(NewIssue)");
     const artifactPosition = html.indexOf("Concrete artifact");
     expect(componentPosition).toBeGreaterThanOrEqual(0);
     expect(artifactPosition).toBeGreaterThan(componentPosition);
+  });
+
+  it("groups processes under each namespace only once", () => {
+    const html = renderToStaticMarkup(
+      <CallableProcesses
+        processes={[
+          ...callableProcesses,
+          {
+            name: "delete(String)",
+            processCall: "Jira/SearchIssueJQL:delete(String)",
+            description: "Delete an issue",
+          },
+        ]}
+        lang="en"
+      />,
+    );
+
+    expect(html.match(/<h5[^>]*>Jira<\/h5>/g)).toHaveLength(1);
+    expect(html).toContain("call(NewIssue)");
+    expect(html).toContain("SearchIssueJQL");
+    expect(html).toContain("delete(String)");
   });
 
   it("combines README, process, and Maven components in one tab", () => {
@@ -151,7 +177,7 @@ describe("Component details", () => {
 
     expect(html.match(/Components/g)).toHaveLength(2);
     expect(html).toContain("README components");
-    expect(html).toContain("Jira/GetIssue:call(String)");
+    expect(html).toContain("call(NewIssue)");
     expect(html).toContain("Concrete artifact");
   });
 
@@ -177,6 +203,7 @@ describe("Component details", () => {
     );
 
     expect(html).toContain("Components");
-    expect(html).toContain("Jira/GetIssue:call(String)");
+    expect(html).toMatch(/<h5[^>]*>Jira<\/h5>/);
+    expect(html).toContain("call(NewIssue)");
   });
 });
