@@ -1,3 +1,11 @@
+import {
+  isRecord,
+  modelReferenceName,
+  parseProcessCall,
+  readParameters,
+  simpleTypeNames,
+  type Parameter,
+} from "@/components/process-component-format";
 import { H4, H5, H6 } from "@/components/ui/typography";
 import type {
   ProcessElement,
@@ -9,60 +17,9 @@ import { IconChevronDown } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-type Parameter = { name: string; type: string; description?: string };
 type CallableElement = ProcessElement & { config: { processCall: string } };
 type ProgramElement = ProcessElement & { config: { javaClass: string } };
 type ModelDefinitions = Map<string, ProcessSchema>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readParameters(schema: ProcessSchema | null | undefined): Parameter[] {
-  if (schema == null) return [];
-  if (!isRecord(schema)) throw new Error("Invalid process report schema");
-  if (schema.properties === undefined) return [];
-  if (!isRecord(schema.properties)) {
-    throw new Error("Invalid process report schema properties");
-  }
-  return Object.entries(schema.properties).map(([name, property]) => {
-    if (!isRecord(property)) {
-      throw new Error(`Invalid process report parameter "${name}"`);
-    }
-    const referenceType =
-      typeof property.$ref === "string"
-        ? property.$ref
-            .split("/")
-            .at(-1)
-            ?.replaceAll("~1", "/")
-            .replaceAll("~0", "~")
-        : undefined;
-    const type =
-      typeof property.type === "string"
-        ? property.type
-        : typeof property["x-java-type"] === "string"
-          ? property["x-java-type"]
-          : referenceType;
-    if (!type)
-      throw new Error(`Process report parameter "${name}" has no type`);
-    return {
-      name,
-      type,
-      ...(typeof property.description === "string" && {
-        description: property.description,
-      }),
-    };
-  });
-}
-
-function modelReferenceName(ref: unknown): string | undefined {
-  const prefix = "#/$defs/";
-  if (typeof ref !== "string" || !ref.startsWith(prefix)) return;
-  const name = ref.slice(prefix.length);
-  if (name && !name.includes("/")) {
-    return name.replaceAll("~1", "/").replaceAll("~0", "~");
-  }
-}
 
 function collectModelReferences(value: unknown, names: Set<string>): void {
   if (Array.isArray(value)) {
@@ -173,27 +130,6 @@ function ProcessName({ processCall }: { processCall: string }) {
         {simpleTypeNames(signature)}
       </span>
     </span>
-  );
-}
-
-function parseProcessCall(processCall: string) {
-  const separator = processCall.indexOf(":");
-  const namespace = separator === -1 ? "" : processCall.slice(0, separator);
-  const signature =
-    separator === -1 ? processCall : processCall.slice(separator + 1);
-  const slash = namespace.indexOf("/");
-
-  return {
-    group: slash === -1 ? namespace : namespace.slice(0, slash),
-    prefix: slash === -1 ? "" : namespace.slice(slash + 1),
-    signature,
-  };
-}
-
-function simpleTypeNames(signature: string): string {
-  return signature.replaceAll(
-    /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+/g,
-    (qualifiedName) => qualifiedName.slice(qualifiedName.lastIndexOf(".") + 1),
   );
 }
 
