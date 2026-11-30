@@ -85,6 +85,7 @@ const maven =
       }
     : undefined;
 const callableProcesses = product.callableProcesses ?? [];
+const callableModels = product.callableModels ?? [];
 
 const contactUs = !product.sourceUrl;
 const showDownload = !contactUs && !product.mavenDropins;
@@ -317,6 +318,7 @@ const information: InformationRow[] = [
           readme={readme}
           maven={maven}
           callableProcesses={callableProcesses}
+          callableModels={callableModels}
           changelog={changelog}
           lang={lang}
         />

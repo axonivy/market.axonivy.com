@@ -101,6 +101,12 @@ export type IndexCallableProcess = {
   outputParameters?: IndexCallableProcessParameter[];
 };
 
+export type IndexCallableModel = {
+  name: string;
+  description?: string;
+  details: IndexCallableProcessParameter[];
+};
+
 export type IndexDependency = {
   groupId: string;
   artifactId: string;
@@ -116,6 +122,7 @@ export type IndexProduct = {
   dependency?: IndexDependency;
   mavenDropins?: boolean;
   callableProcesses?: IndexCallableProcess[];
+  callableModels?: IndexCallableModel[];
   artifacts: IndexArtifact[];
   changelog?: string;
   // Newest first
@@ -404,11 +411,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function readCallableProcesses(
+async function readCallableProcessReport(
   cacheDir: string,
-): Promise<IndexCallableProcess[]> {
+): Promise<{
+  callableProcesses: IndexCallableProcess[];
+  callableModels: IndexCallableModel[];
+}> {
   const reportFile = path.join(cacheDir, PROCESS_REPORT_FILE);
-  if (!existsSync(reportFile)) return [];
+  if (!existsSync(reportFile)) {
+    return { callableProcesses: [], callableModels: [] };
+  }
 
   const report: unknown = JSON.parse(await readFile(reportFile, "utf8"));
   if (!isRecord(report) || !Array.isArray(report.elements)) {
@@ -416,6 +428,7 @@ async function readCallableProcesses(
   }
 
   const processes = new Map<string, IndexCallableProcess>();
+  const modelNames = new Set<string>();
   for (const [index, element] of report.elements.entries()) {
     if (!isRecord(element)) {
       throw new Error(`${reportFile} has an invalid element at index ${index}`);
@@ -442,6 +455,8 @@ async function readCallableProcesses(
       reportFile,
       index,
     );
+    collectModelReferences(element.param, modelNames);
+    collectModelReferences(element.result, modelNames);
     if (!processes.has(element.config.processCall)) {
       processes.set(element.config.processCall, {
         name: element.name,
@@ -454,7 +469,26 @@ async function readCallableProcesses(
       });
     }
   }
-  return [...processes.values()];
+
+  const definitions = report.$defs;
+  if (modelNames.size > 0 && !isRecord(definitions)) {
+    throw new Error(`${reportFile} has model references but no $defs object`);
+  }
+  const callableModels = [...modelNames].sort().map((name) => {
+    const definition = isRecord(definitions) ? definitions[name] : undefined;
+    if (!isRecord(definition)) {
+      throw new Error(`${reportFile} references missing model "${name}"`);
+    }
+    return {
+      name,
+      ...(typeof definition.description === "string" && {
+        description: definition.description,
+      }),
+      details: readSchemaParameters(definition, `model "${name}"`, reportFile),
+    };
+  });
+
+  return { callableProcesses: [...processes.values()], callableModels };
 }
 
 function readProcessParameters(
@@ -463,23 +497,31 @@ function readProcessParameters(
   reportFile: string,
   elementIndex: number,
 ): IndexCallableProcessParameter[] {
+  return readSchemaParameters(
+    schema,
+    `${direction} parameters at index ${elementIndex}`,
+    reportFile,
+  );
+}
+
+function readSchemaParameters(
+  schema: unknown,
+  context: string,
+  reportFile: string,
+): IndexCallableProcessParameter[] {
   if (schema == null) return [];
   if (!isRecord(schema)) {
-    throw new Error(
-      `${reportFile} has invalid ${direction} parameters at index ${elementIndex}`,
-    );
+    throw new Error(`${reportFile} has invalid ${context}`);
   }
   if (schema.properties === undefined) return [];
   if (!isRecord(schema.properties)) {
-    throw new Error(
-      `${reportFile} has invalid ${direction} parameter properties at index ${elementIndex}`,
-    );
+    throw new Error(`${reportFile} has invalid properties in ${context}`);
   }
 
   return Object.entries(schema.properties).map(([name, property]) => {
     if (!isRecord(property)) {
       throw new Error(
-        `${reportFile} has an invalid ${direction} parameter "${name}" at index ${elementIndex}`,
+        `${reportFile} has an invalid parameter "${name}" in ${context}`,
       );
     }
 
@@ -500,7 +542,7 @@ function readProcessParameters(
 
     if (!type) {
       throw new Error(
-        `${reportFile} has a ${direction} parameter "${name}" without a type at index ${elementIndex}`,
+        `${reportFile} has a parameter "${name}" without a type in ${context}`,
       );
     }
     return {
@@ -511,6 +553,28 @@ function readProcessParameters(
       }),
     };
   });
+}
+
+function collectModelReferences(value: unknown, modelNames: Set<string>): void {
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectModelReferences(item, modelNames));
+    return;
+  }
+  if (!isRecord(value)) return;
+
+  if (typeof value.$ref === "string") {
+    const prefix = "#/$defs/";
+    const encodedName = value.$ref.startsWith(prefix)
+      ? value.$ref.slice(prefix.length)
+      : "";
+    if (encodedName && !encodedName.includes("/")) {
+      modelNames.add(encodedName.replaceAll("~1", "/").replaceAll("~0", "~"));
+    }
+  }
+
+  Object.values(value).forEach((item) =>
+    collectModelReferences(item, modelNames),
+  );
 }
 
 type ProductJson = {
@@ -527,6 +591,7 @@ type ProductJson = {
 
 type ProcessedProductVersion = {
   callableProcesses?: IndexCallableProcess[];
+  callableModels?: IndexCallableModel[];
   productJson?: ProductJson;
   installable?: IndexInstallable;
 };
@@ -698,11 +763,9 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
           const readme = await copyLatestReadmeAssets(downloadDir, meta.id);
           if (readme) product.readme = readme;
 
-          const versionResult = {
-            ...(isLatest && {
-              callableProcesses: await readCallableProcesses(cacheDir),
-            }),
-          };
+          const versionResult = isLatest
+            ? await readCallableProcessReport(cacheDir)
+            : {};
           if (!existsSync(path.join(cacheDir, "product.json"))) {
             return versionResult;
           }
@@ -736,6 +799,9 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
       if (!result) continue;
       if (result.callableProcesses?.length) {
         product.callableProcesses = result.callableProcesses;
+      }
+      if (result.callableModels?.length) {
+        product.callableModels = result.callableModels;
       }
       if (result.productJson && result.installable) {
         product.installable.push(result.installable);

@@ -125,6 +125,7 @@
         }
       },
       "description": "Beschreibung",
+      "models": "Modelle",
       "processes": "Prozesse",
       "setup": "Installation Guide"
     }

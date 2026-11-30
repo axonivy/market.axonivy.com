@@ -80,6 +80,7 @@ function loadProducts(): Product[] {
         changelog: data?.changelog,
         dependency: data?.dependency,
         mavenDropins: data?.mavenDropins,
+        callableModels: data?.callableModels,
         callableProcesses: data?.callableProcesses,
         artifacts: data?.artifacts ?? [],
         mainArtifactId: findMainArtifactId(data),

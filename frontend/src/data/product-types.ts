@@ -2,6 +2,7 @@ import type { ImageMetadata } from "astro";
 import type { TFunction } from "i18next";
 import type {
   IndexArtifact,
+  IndexCallableModel,
   IndexCallableProcess,
   IndexDependency,
   IndexInstallable,
@@ -35,6 +36,7 @@ export type ProductMeta = Omit<MarketMeta, "type"> & { type: ProductCategory };
 export type ProductArtifact = IndexArtifact;
 export type ProductInstallable = IndexInstallable;
 export type ProductDependency = IndexDependency;
+export type CallableModel = IndexCallableModel;
 export type CallableProcess = IndexCallableProcess;
 
 export const contactUrl = (productId: string) =>
@@ -58,6 +60,7 @@ export type Product = Omit<ProductMeta, "vendor" | "vendorUrl" | "cost"> & {
   changelog?: string;
   dependency?: ProductDependency;
   mavenDropins?: boolean;
+  callableModels?: CallableModel[];
   callableProcesses?: CallableProcess[];
   artifacts: ProductArtifact[];
   mainArtifactId?: string;

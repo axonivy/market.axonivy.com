@@ -20,6 +20,13 @@ const callableProcesses = [
   },
 ];
 
+const callableModels = [
+  {
+    name: "Issue",
+    details: [{ name: "id", type: "string", description: "Issue identifier" }],
+  },
+];
+
 const artifacts: ProductArtifact[] = [
   {
     name: "Concrete artifact",
@@ -52,7 +59,11 @@ describe("Component details", () => {
 
   it("renders a reported process independently", () => {
     const html = renderToStaticMarkup(
-      <CallableProcesses processes={callableProcesses} lang="en" />,
+      <CallableProcesses
+        processes={callableProcesses}
+        models={callableModels}
+        lang="en"
+      />,
     );
 
     expect(html).toContain("Jira/GetIssue:call(String)");
@@ -61,7 +72,18 @@ describe("Component details", () => {
     expect(html).toContain("issueKey: string");
     expect(html).toContain("The issue key");
     expect(html).toContain("The retrieved issue");
+    expect(html).toContain("Models");
+    expect(html).toContain("Issue");
+    expect(html).toContain("id: string");
+    expect(html).toContain("Issue identifier");
+    expect(html).toContain(
+      '<details><summary class="cursor-pointer">Issue</summary>',
+    );
+    expect(html).not.toMatch(/<details[^>]*open/);
     expect(html.indexOf("issueKey: string")).toBeGreaterThan(
+      html.indexOf("Jira/GetIssue:call(String)"),
+    );
+    expect(html.indexOf("Models")).toBeGreaterThan(
       html.indexOf("Jira/GetIssue:call(String)"),
     );
     expect(html).toMatch(
@@ -90,6 +112,7 @@ describe("Component details", () => {
     const html = renderToStaticMarkup(
       <ProductDetails
         callableProcesses={callableProcesses}
+        callableModels={callableModels}
         maven={{
           artifacts,
           mainArtifactId: "demo-connector",

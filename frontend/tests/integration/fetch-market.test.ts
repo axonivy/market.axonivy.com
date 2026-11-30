@@ -47,7 +47,17 @@ const PROCESS_REPORT = JSON.stringify({
     },
     { type: "Start", name: "start" },
   ],
-  $defs: {},
+  $defs: {
+    Issue: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Issue identifier" },
+        assignee: { $ref: "#/$defs/User" },
+      },
+    },
+    "Map(Object,Object)": { type: "object" },
+    User: { type: "object", properties: { name: { type: "string" } } },
+  },
 });
 
 function productArtifact(
@@ -515,6 +525,16 @@ describe("product.json and installers", () => {
     ];
 
     expect(product.callableProcesses).toEqual(expected);
+    expect(product.callableModels).toEqual([
+      {
+        name: "Issue",
+        details: [
+          { name: "id", type: "string", description: "Issue identifier" },
+          { name: "assignee", type: "User" },
+        ],
+      },
+      { name: "Map(Object,Object)", details: [] },
+    ]);
     expect(
       existsSync(
         market.productCache("demo-product", "1.0.0", "components/process.json"),
@@ -714,6 +734,7 @@ describe("robustness and cache", () => {
         ],
       },
     ]);
+    expect(product.callableModels).toHaveLength(2);
     expect(
       existsSync(market.productCache("demo-product", "1.0.0", "unused.txt")),
     ).toBe(false);

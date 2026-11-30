@@ -9,7 +9,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Code, H4 } from "@/components/ui/typography";
-import type { CallableProcess } from "@/data/product-types";
+import type { CallableModel, CallableProcess } from "@/data/product-types";
 import type { Readme, ReadmeSections } from "@/data/readme";
 import "@/translation/ui";
 import type { Lang } from "@/translation/ui";
@@ -37,12 +37,14 @@ export default function ProductDetails({
   readme,
   maven,
   callableProcesses,
+  callableModels = [],
   changelog,
   lang,
 }: {
   readme?: Readme;
   maven?: MavenArtifacts;
   callableProcesses: CallableProcess[];
+  callableModels?: CallableModel[];
   changelog?: ChangelogRelease[];
   lang: Lang;
 }) {
@@ -63,7 +65,10 @@ export default function ProductDetails({
           />
         ),
       })),
-    ...(sections?.components || callableProcesses.length > 0 || maven
+    ...(sections?.components ||
+    callableProcesses.length > 0 ||
+    callableModels.length > 0 ||
+    maven
       ? [
           {
             value: "components",
@@ -77,7 +82,11 @@ export default function ProductDetails({
                     lang={lang}
                   />
                 )}
-                <CallableProcesses processes={callableProcesses} lang={lang} />
+                <CallableProcesses
+                  processes={callableProcesses}
+                  models={callableModels}
+                  lang={lang}
+                />
                 {maven && <Maven {...maven} lang={lang} />}
               </div>
             ),
