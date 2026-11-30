@@ -179,13 +179,17 @@ export default function CallableProcesses({
       });
     }
   }
-  const models = [...modelNames].sort().map((name) => {
+  const models: { name: string; definition: ProcessSchema }[] = [];
+  // Set iteration visits newly added names once, including through cycles.
+  for (const name of modelNames) {
     const definition = report.$defs?.[name];
     if (!isRecord(definition)) {
       throw new Error(`Process report references missing model "${name}"`);
     }
-    return { name, definition };
-  });
+    models.push({ name, definition });
+    collectModelReferences(definition, modelNames);
+  }
+  models.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   if (processes.size === 0 && models.length === 0) return null;
 
