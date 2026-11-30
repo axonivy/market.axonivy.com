@@ -3,29 +3,35 @@ import { describe, expect, it } from "vitest";
 import CallableProcesses from "../../src/components/callable-processes";
 import Maven from "../../src/components/maven";
 import ProductDetails from "../../src/components/product-details";
+import type { ProcessReport } from "../../src/data/process-report";
 import type { ProductArtifact } from "../../src/data/product-types";
 import "../../src/translation/ui";
 
-const callableProcesses = [
-  {
-    name: "call(NewIssue)",
-    processCall: "Jira/GetIssue:call(msgraph.connector.NewIssue)",
-    description: "Retrieve an issue",
-    inputParameters: [
-      { name: "issueKey", type: "string", description: "The issue key" },
-    ],
-    outputParameters: [
-      { name: "issue", type: "Issue", description: "The retrieved issue" },
-    ],
+const processReport: ProcessReport = {
+  elements: [
+    {
+      type: "SubProcessCall",
+      name: "call(NewIssue)",
+      config: { processCall: "Jira/GetIssue:call(msgraph.connector.NewIssue)" },
+      description: "Retrieve an issue",
+      param: {
+        properties: {
+          issueKey: { type: "string", description: "The issue key" },
+        },
+      },
+      result: {
+        properties: {
+          issue: { $ref: "#/$defs/Issue", description: "The retrieved issue" },
+        },
+      },
+    },
+  ],
+  $defs: {
+    Issue: {
+      properties: { id: { type: "string", description: "Issue identifier" } },
+    },
   },
-];
-
-const callableModels = [
-  {
-    name: "Issue",
-    details: [{ name: "id", type: "string", description: "Issue identifier" }],
-  },
-];
+};
 
 const artifacts: ProductArtifact[] = [
   {
@@ -59,11 +65,7 @@ describe("Component details", () => {
 
   it("renders a reported process independently", () => {
     const html = renderToStaticMarkup(
-      <CallableProcesses
-        processes={callableProcesses}
-        models={callableModels}
-        lang="en"
-      />,
+      <CallableProcesses report={processReport} lang="en" />,
     );
 
     expect(html).toMatch(/<h5[^>]*>Jira<\/h5>/);
@@ -99,12 +101,18 @@ describe("Component details", () => {
     expect(html).toContain("Processes");
   });
 
-  it("renders cached processes without input parameter metadata", () => {
+  it("renders processes without input parameter metadata", () => {
     const html = renderToStaticMarkup(
       <CallableProcesses
-        processes={[
-          { name: "call(String)", processCall: "Jira/GetIssue:call(String)" },
-        ]}
+        report={{
+          elements: [
+            {
+              type: "SubProcessCall",
+              name: "call(String)",
+              config: { processCall: "Jira/GetIssue:call(String)" },
+            },
+          ],
+        }}
         lang="en"
       />,
     );
@@ -116,8 +124,7 @@ describe("Component details", () => {
   it("places the process before Maven artifacts in the Components tab", () => {
     const html = renderToStaticMarkup(
       <ProductDetails
-        callableProcesses={callableProcesses}
-        callableModels={callableModels}
+        processReport={processReport}
         maven={{
           artifacts,
           mainArtifactId: "demo-connector",
@@ -138,14 +145,18 @@ describe("Component details", () => {
   it("groups processes under each namespace only once", () => {
     const html = renderToStaticMarkup(
       <CallableProcesses
-        processes={[
-          ...callableProcesses,
-          {
-            name: "delete(String)",
-            processCall: "Jira/SearchIssueJQL:delete(String)",
-            description: "Delete an issue",
-          },
-        ]}
+        report={{
+          ...processReport,
+          elements: [
+            ...processReport.elements,
+            {
+              type: "SubProcessCall",
+              name: "delete(String)",
+              config: { processCall: "Jira/SearchIssueJQL:delete(String)" },
+              description: "Delete an issue",
+            },
+          ],
+        }}
         lang="en"
       />,
     );
@@ -163,7 +174,7 @@ describe("Component details", () => {
           sections: { description: "", components: "README components" },
           baseUrl: "/readme-assets/demo/",
         }}
-        callableProcesses={callableProcesses}
+        processReport={processReport}
         maven={{
           artifacts,
           mainArtifactId: "demo-connector",
@@ -188,7 +199,6 @@ describe("Component details", () => {
           sections: { description: "", components: "README components" },
           baseUrl: "/readme-assets/demo/",
         }}
-        callableProcesses={[]}
         lang="en"
       />,
     );
@@ -199,11 +209,53 @@ describe("Component details", () => {
 
   it("shows process components without Maven artifacts", () => {
     const html = renderToStaticMarkup(
-      <ProductDetails callableProcesses={callableProcesses} lang="en" />,
+      <ProductDetails processReport={processReport} lang="en" />,
     );
 
     expect(html).toContain("Components");
     expect(html).toMatch(/<h5[^>]*>Jira<\/h5>/);
     expect(html).toContain("call(NewIssue)");
+  });
+
+  it("ignores other elements and deduplicates callable processes", () => {
+    const html = renderToStaticMarkup(
+      <CallableProcesses
+        report={{
+          ...processReport,
+          elements: [
+            ...processReport.elements,
+            processReport.elements[0],
+            { type: "Start", name: "start" },
+          ],
+        }}
+        lang="en"
+      />,
+    );
+
+    expect(
+      html.match(/title="call\(msgraph\.connector\.NewIssue\)"/g),
+    ).toHaveLength(1);
+    expect(html).not.toContain(">start<");
+  });
+
+  it("rejects references to missing models", () => {
+    expect(() =>
+      renderToStaticMarkup(
+        <CallableProcesses
+          report={{ ...processReport, $defs: {} }}
+          lang="en"
+        />,
+      ),
+    ).toThrow('Process report references missing model "Issue"');
+  });
+
+  it("does not create a Components tab for a report without callable processes", () => {
+    const html = renderToStaticMarkup(
+      <ProductDetails
+        processReport={{ elements: [{ type: "Start", name: "start" }] }}
+        lang="en"
+      />,
+    );
+    expect(html).not.toContain("Components");
   });
 });

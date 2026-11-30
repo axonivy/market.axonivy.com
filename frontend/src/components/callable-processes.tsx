@@ -1,14 +1,73 @@
 import { H4, H5, H6 } from "@/components/ui/typography";
-import type { CallableModel, CallableProcess } from "@/data/product-types";
+import type {
+  ProcessElement,
+  ProcessReport,
+  ProcessSchema,
+} from "@/data/process-report";
 import type { Lang } from "@/translation/ui";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-function ParameterList({
-  parameters,
-}: {
-  parameters: NonNullable<CallableProcess["inputParameters"]>;
-}) {
+type Parameter = { name: string; type: string; description?: string };
+type CallableElement = ProcessElement & { config: { processCall: string } };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readParameters(schema: ProcessSchema | null | undefined): Parameter[] {
+  if (schema == null) return [];
+  if (!isRecord(schema)) throw new Error("Invalid process report schema");
+  if (schema.properties === undefined) return [];
+  if (!isRecord(schema.properties)) {
+    throw new Error("Invalid process report schema properties");
+  }
+  return Object.entries(schema.properties).map(([name, property]) => {
+    if (!isRecord(property)) {
+      throw new Error(`Invalid process report parameter "${name}"`);
+    }
+    const referenceType =
+      typeof property.$ref === "string"
+        ? property.$ref
+            .split("/")
+            .at(-1)
+            ?.replaceAll("~1", "/")
+            .replaceAll("~0", "~")
+        : undefined;
+    const type =
+      typeof property.type === "string"
+        ? property.type
+        : typeof property["x-java-type"] === "string"
+          ? property["x-java-type"]
+          : referenceType;
+    if (!type)
+      throw new Error(`Process report parameter "${name}" has no type`);
+    return {
+      name,
+      type,
+      ...(typeof property.description === "string" && {
+        description: property.description,
+      }),
+    };
+  });
+}
+
+function collectModelReferences(value: unknown, names: Set<string>): void {
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectModelReferences(item, names));
+    return;
+  }
+  if (!isRecord(value)) return;
+  if (typeof value.$ref === "string" && value.$ref.startsWith("#/$defs/")) {
+    const name = value.$ref.slice("#/$defs/".length);
+    if (name && !name.includes("/")) {
+      names.add(name.replaceAll("~1", "/").replaceAll("~0", "~"));
+    }
+  }
+  Object.values(value).forEach((item) => collectModelReferences(item, names));
+}
+
+function ParameterList({ parameters }: { parameters: Parameter[] }) {
   if (parameters.length === 0) return null;
 
   return (
@@ -42,7 +101,7 @@ function ParameterGroup({
   parameters,
 }: {
   label: string;
-  parameters: NonNullable<CallableProcess["inputParameters"]>;
+  parameters: Parameter[];
 }) {
   if (parameters.length === 0) return null;
 
@@ -91,21 +150,48 @@ function simpleTypeNames(signature: string): string {
 }
 
 export default function CallableProcesses({
-  processes,
-  models = [],
+  report,
   lang,
 }: {
-  processes: CallableProcess[];
-  models?: CallableModel[];
+  report: ProcessReport;
   lang: Lang;
 }) {
   const { t } = useTranslation(undefined, { lng: lang });
 
-  if (processes.length === 0 && models.length === 0) return null;
+  const processes = new Map<string, CallableElement>();
+  const modelNames = new Set<string>();
+  for (const element of report.elements) {
+    if (!isRecord(element)) throw new Error("Invalid process report element");
+    if (element.type !== "SubProcessCall") continue;
+    if (
+      typeof element.name !== "string" ||
+      !isRecord(element.config) ||
+      typeof element.config.processCall !== "string"
+    ) {
+      throw new Error("Invalid SubProcessCall in process report");
+    }
+    collectModelReferences(element.param, modelNames);
+    collectModelReferences(element.result, modelNames);
+    if (!processes.has(element.config.processCall)) {
+      processes.set(element.config.processCall, {
+        ...element,
+        config: { ...element.config, processCall: element.config.processCall },
+      });
+    }
+  }
+  const models = [...modelNames].sort().map((name) => {
+    const definition = report.$defs?.[name];
+    if (!isRecord(definition)) {
+      throw new Error(`Process report references missing model "${name}"`);
+    }
+    return { name, definition };
+  });
 
-  const processGroups = new Map<string, CallableProcess[]>();
-  for (const process of processes) {
-    const { group: groupName } = parseProcessCall(process.processCall);
+  if (processes.size === 0 && models.length === 0) return null;
+
+  const processGroups = new Map<string, CallableElement[]>();
+  for (const process of processes.values()) {
+    const { group: groupName } = parseProcessCall(process.config.processCall);
     const group = processGroups.get(groupName) ?? [];
     group.push(process);
     processGroups.set(groupName, group);
@@ -113,7 +199,7 @@ export default function CallableProcesses({
 
   return (
     <>
-      {processes.length > 0 && (
+      {processes.size > 0 && (
         <section className="space-y-3">
           <H4>{t("productDetails.tabs.processes")}</H4>
           <div className="space-y-5">
@@ -123,10 +209,10 @@ export default function CallableProcesses({
                 <div className="space-y-2">
                   {groupedProcesses.map(
                     ({
-                      processCall,
+                      config: { processCall },
                       description,
-                      inputParameters = [],
-                      outputParameters = [],
+                      param,
+                      result,
                     }) => (
                       <details
                         key={processCall}
@@ -148,11 +234,11 @@ export default function CallableProcesses({
                         <div className="border-border space-y-5 border-t px-4 py-4">
                           <ParameterGroup
                             label={t("productDetails.tabs.inputParameters")}
-                            parameters={inputParameters}
+                            parameters={readParameters(param)}
                           />
                           <ParameterGroup
                             label={t("productDetails.tabs.outputParameters")}
-                            parameters={outputParameters}
+                            parameters={readParameters(result)}
                           />
                         </div>
                       </details>
@@ -168,7 +254,7 @@ export default function CallableProcesses({
         <section className="space-y-3">
           <H5>{t("productDetails.tabs.models")}</H5>
           <div className="space-y-2">
-            {models.map(({ name, description, details }) => (
+            {models.map(({ name, definition }) => (
               <details
                 key={name}
                 className="group border-border bg-card overflow-hidden rounded-lg border"
@@ -178,12 +264,12 @@ export default function CallableProcesses({
                   <IconChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform group-open:rotate-180" />
                 </summary>
                 <div className="border-border space-y-3 border-t px-4 py-4">
-                  {description && (
+                  {definition.description && (
                     <p className="text-muted-foreground text-sm">
-                      {description}
+                      {definition.description}
                     </p>
                   )}
-                  <ParameterList parameters={details} />
+                  <ParameterList parameters={readParameters(definition)} />
                 </div>
               </details>
             ))}

@@ -9,7 +9,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Code, H4 } from "@/components/ui/typography";
-import type { CallableModel, CallableProcess } from "@/data/product-types";
+import type { ProcessReport } from "@/data/process-report";
 import type { Readme, ReadmeSections } from "@/data/readme";
 import "@/translation/ui";
 import type { Lang } from "@/translation/ui";
@@ -36,15 +36,13 @@ const getReadmeTabs = (
 export default function ProductDetails({
   readme,
   maven,
-  callableProcesses,
-  callableModels = [],
+  processReport,
   changelog,
   lang,
 }: {
   readme?: Readme;
   maven?: MavenArtifacts;
-  callableProcesses: CallableProcess[];
-  callableModels?: CallableModel[];
+  processReport?: ProcessReport;
   changelog?: ChangelogRelease[];
   lang: Lang;
 }) {
@@ -66,8 +64,9 @@ export default function ProductDetails({
         ),
       })),
     ...(sections?.components ||
-    callableProcesses.length > 0 ||
-    callableModels.length > 0 ||
+    processReport?.elements.some(
+      (element) => element.type === "SubProcessCall",
+    ) ||
     maven
       ? [
           {
@@ -82,11 +81,9 @@ export default function ProductDetails({
                     lang={lang}
                   />
                 )}
-                <CallableProcesses
-                  processes={callableProcesses}
-                  models={callableModels}
-                  lang={lang}
-                />
+                {processReport && (
+                  <CallableProcesses report={processReport} lang={lang} />
+                )}
                 {maven && <Maven {...maven} lang={lang} />}
               </div>
             ),

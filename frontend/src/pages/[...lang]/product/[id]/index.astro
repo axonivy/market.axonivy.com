@@ -84,8 +84,6 @@ const maven =
         lang: lang,
       }
     : undefined;
-const callableProcesses = product.callableProcesses ?? [];
-const callableModels = product.callableModels ?? [];
 
 const contactUs = !product.sourceUrl;
 const showDownload = !contactUs && !product.mavenDropins;
@@ -317,8 +315,7 @@ const information: InformationRow[] = [
           client:load
           readme={readme}
           maven={maven}
-          callableProcesses={callableProcesses}
-          callableModels={callableModels}
+          processReport={product.processReport}
           changelog={changelog}
           lang={lang}
         />

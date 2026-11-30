@@ -2,12 +2,11 @@ import type { ImageMetadata } from "astro";
 import type { TFunction } from "i18next";
 import type {
   IndexArtifact,
-  IndexCallableModel,
-  IndexCallableProcess,
   IndexDependency,
   IndexInstallable,
 } from "../../scripts/fetch-market";
 import type { DisplayName, MarketMeta } from "../../scripts/generated/meta";
+import type { ProcessReport } from "./process-report";
 
 export const FILTER_VALUES = ["all", "connector", "utils", "demo"] as const;
 export type Filter = (typeof FILTER_VALUES)[number];
@@ -36,8 +35,6 @@ export type ProductMeta = Omit<MarketMeta, "type"> & { type: ProductCategory };
 export type ProductArtifact = IndexArtifact;
 export type ProductInstallable = IndexInstallable;
 export type ProductDependency = IndexDependency;
-export type CallableModel = IndexCallableModel;
-export type CallableProcess = IndexCallableProcess;
 
 export const contactUrl = (productId: string) =>
   `https://www.axonivy.com/marketplace/contact/?market_solutions=${productId}`;
@@ -60,8 +57,7 @@ export type Product = Omit<ProductMeta, "vendor" | "vendorUrl" | "cost"> & {
   changelog?: string;
   dependency?: ProductDependency;
   mavenDropins?: boolean;
-  callableModels?: CallableModel[];
-  callableProcesses?: CallableProcess[];
+  processReport?: ProcessReport;
   artifacts: ProductArtifact[];
   mainArtifactId?: string;
   installable: ProductInstallable[];

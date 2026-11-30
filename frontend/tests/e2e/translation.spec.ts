@@ -53,7 +53,7 @@ test("switches the language and keeps query and hash", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "DE", exact: true }),
   ).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("tab", { name: "Components" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "Komponenten" })).toHaveAttribute(
     "aria-selected",
     "true",
   );

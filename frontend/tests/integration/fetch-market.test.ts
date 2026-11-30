@@ -15,6 +15,7 @@ import {
 const PRODUCT_JSON = JSON.stringify({ installers: [] });
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 const PROCESS_REPORT = JSON.stringify({
+  customField: { kept: true },
   elements: [
     {
       type: "SubProcessCall",
@@ -494,7 +495,7 @@ describe("product.json and installers", () => {
     maven.artifact("demo-product", {
       "1.0.0": {
         "product.json": PRODUCT_JSON,
-        "components/process.json": PROCESS_REPORT,
+        "components/process.json": JSON.stringify({ elements: [] }),
       },
       "2.0.0-SNAPSHOT": {
         "product.json": PRODUCT_JSON,
@@ -504,37 +505,7 @@ describe("product.json and installers", () => {
     await market.product("demo");
 
     const product = find(await market.fetch(maven), "demo");
-    const expected = [
-      {
-        name: "call(String)",
-        processCall: "Jira/GetIssue:call(String)",
-        description: "Retrieve an issue",
-        inputParameters: [
-          { name: "issueKey", type: "string", description: "The issue key" },
-          {
-            name: "options",
-            type: "Map(Object,Object)",
-            description: "Additional options",
-          },
-        ],
-        outputParameters: [
-          { name: "issue", type: "Issue", description: "The retrieved issue" },
-          { name: "error", type: "object" },
-        ],
-      },
-    ];
-
-    expect(product.callableProcesses).toEqual(expected);
-    expect(product.callableModels).toEqual([
-      {
-        name: "Issue",
-        details: [
-          { name: "id", type: "string", description: "Issue identifier" },
-          { name: "assignee", type: "User" },
-        ],
-      },
-      { name: "Map(Object,Object)", details: [] },
-    ]);
+    expect(product.processReport).toEqual(JSON.parse(PROCESS_REPORT));
     expect(
       existsSync(
         market.productCache("demo-product", "1.0.0", "components/process.json"),
@@ -550,6 +521,17 @@ describe("product.json and installers", () => {
         "utf8",
       ),
     ).toBe(PROCESS_REPORT);
+  });
+
+  it("indexes a process report even when the latest version has no product.json", async () => {
+    maven.artifact("demo-product", {
+      "1.0.0": { "components/process.json": PROCESS_REPORT },
+    });
+    await market.product("demo");
+
+    const product = find(await market.fetch(maven), "demo");
+    expect(product.processReport).toEqual(JSON.parse(PROCESS_REPORT));
+    expect(product.installable).toEqual([]);
   });
 
   it("publishes a _product.json per version with the version and product name filled in", async () => {
@@ -715,26 +697,7 @@ describe("robustness and cache", () => {
     const historicalZip = `${maven.path("demo-product")}/1.0.0/demo-product-1.0.0.zip`;
 
     expect(maven.requestCount(historicalZip)).toBe(1);
-    expect(product.callableProcesses).toEqual([
-      {
-        name: "call(String)",
-        processCall: "Jira/GetIssue:call(String)",
-        description: "Retrieve an issue",
-        inputParameters: [
-          { name: "issueKey", type: "string", description: "The issue key" },
-          {
-            name: "options",
-            type: "Map(Object,Object)",
-            description: "Additional options",
-          },
-        ],
-        outputParameters: [
-          { name: "issue", type: "Issue", description: "The retrieved issue" },
-          { name: "error", type: "object" },
-        ],
-      },
-    ]);
-    expect(product.callableModels).toHaveLength(2);
+    expect(product.processReport).toEqual(JSON.parse(PROCESS_REPORT));
     expect(
       existsSync(market.productCache("demo-product", "1.0.0", "unused.txt")),
     ).toBe(false);
