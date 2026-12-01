@@ -49,8 +49,9 @@ const DEFAULT_REPO_URL =
 const DEFAULT_TYPE = "iar";
 const CONCURRENCY = 16;
 const PROCESS_REPORT_FILE = "components/process.json";
+const PRODUCT_FILE = "product.json";
 
-const SLIM_FILES = new Set(["product.json"]);
+const SLIM_FILES = new Set([PRODUCT_FILE]);
 
 // Types
 
@@ -341,13 +342,15 @@ async function ensureCached(
     }
     await extractZip(bytes, extractionDir, latest ? undefined : SLIM_FILES);
     if (latest) {
-      for (const file of ["product.json", PROCESS_REPORT_FILE]) {
+      async function copyLatest(file: string) {
         const source = path.join(extractionDir, file);
-        if (!existsSync(source)) continue;
+        if (!existsSync(source)) return;
         const target = path.join(dir, file);
         await mkdir(path.dirname(target), { recursive: true });
         await cp(source, target);
       }
+      await copyLatest(PRODUCT_FILE);
+      await copyLatest(PROCESS_REPORT_FILE);
     }
     await writeFile(
       markerFile,
@@ -589,7 +592,7 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
           const processReport = isLatest
             ? await readCallableProcessReport(cacheDir)
             : undefined;
-          if (!existsSync(path.join(cacheDir, "product.json"))) {
+          if (!existsSync(path.join(cacheDir, PRODUCT_FILE))) {
             return { processReport };
           }
           const productJson = await writeProductJson(
@@ -620,7 +623,9 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
     );
     for (const result of results) {
       if (!result) continue;
-      if (result.processReport) product.processReport = result.processReport;
+      if (result.processReport) {
+        product.processReport = result.processReport;
+      }
       if (result.productJson && result.installable) {
         product.installable.push(result.installable);
         productJsons.push(result.productJson);
