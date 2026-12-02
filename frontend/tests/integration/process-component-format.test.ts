@@ -7,7 +7,7 @@ import {
 } from "../../src/components/process-component-format";
 
 describe("parameter display", () => {
-  it("uses the schema type before a Java type hint or reference", () => {
+  it("uses schema types and references, ignoring Java type hints", () => {
     expect(
       readParameters({
         properties: {
@@ -24,7 +24,7 @@ describe("parameter display", () => {
     ).toEqual([
       { name: "tags", type: "array" },
       { name: "failure", type: "object", description: "The process error" },
-      { name: "value", type: "example.Value" },
+      { name: "value", type: "Value" },
       { name: "model", type: "Model/Name~1" },
     ]);
   });

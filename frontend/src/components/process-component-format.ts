@@ -17,8 +17,6 @@ export function modelReferenceName(ref: unknown): string | undefined {
 
 function parameterType(property: Record<string, unknown>): string | undefined {
   if (typeof property.type === "string") return property.type;
-  if (typeof property["x-java-type"] === "string")
-    return property["x-java-type"];
   if (typeof property.$ref === "string") {
     return decodePointerToken(
       property.$ref.slice(property.$ref.lastIndexOf("/") + 1),
