@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import CallableProcesses from "../../src/components/callable-processes";
+import ProcessComponents from "../../src/components/process-components";
 import Maven from "../../src/components/maven";
 import ProductDetails from "../../src/components/product-details";
 import type { ProcessReport } from "../../src/data/process-report";
@@ -65,7 +65,7 @@ describe("Component details", () => {
 
   it("renders a reported process independently", () => {
     const html = renderToStaticMarkup(
-      <CallableProcesses report={processReport} lang="en" />,
+      <ProcessComponents report={processReport} lang="en" />,
     );
 
     expect(html).toMatch(/<h5[^>]*>Jira<\/h5>/);
@@ -103,7 +103,7 @@ describe("Component details", () => {
 
   it("renders processes without input parameter metadata", () => {
     const html = renderToStaticMarkup(
-      <CallableProcesses
+      <ProcessComponents
         report={{
           elements: [
             {
@@ -144,7 +144,7 @@ describe("Component details", () => {
 
   it("groups processes under each namespace only once", () => {
     const html = renderToStaticMarkup(
-      <CallableProcesses
+      <ProcessComponents
         report={{
           ...processReport,
           elements: [
@@ -219,7 +219,7 @@ describe("Component details", () => {
 
   it("ignores other elements and deduplicates callable processes", () => {
     const html = renderToStaticMarkup(
-      <CallableProcesses
+      <ProcessComponents
         report={{
           ...processReport,
           elements: [
@@ -241,7 +241,7 @@ describe("Component details", () => {
   it("rejects references to missing models", () => {
     expect(() =>
       renderToStaticMarkup(
-        <CallableProcesses
+        <ProcessComponents
           report={{ ...processReport, $defs: {} }}
           lang="en"
         />,
@@ -249,13 +249,79 @@ describe("Component details", () => {
     ).toThrow('Process report references missing model "Issue"');
   });
 
-  it("does not create a Components tab for a report without callable processes", () => {
+  it.each([
+    { scenario: "no process report", report: undefined },
+    {
+      scenario: "a report without documented elements",
+      report: { elements: [{ type: "Start", name: "start" }] },
+    },
+  ])(
+    "shows the Components tab with $scenario and no other content",
+    ({ report }) => {
+      const html = renderToStaticMarkup(
+        <ProductDetails processReport={report} lang="en" />,
+      );
+      expect(html).toContain(">Components<");
+    },
+  );
+
+  it("shows a Components tab and resolves program configuration from the report", () => {
+    const report: ProcessReport = {
+      elements: [
+        {
+          type: "ProgramInterface",
+          name: "Smart Workflow Agent",
+          config: {
+            javaClass: "example.AgenticProcessCall",
+            userConfig: { type: { $ref: "#/$defs/AgentSchema" } },
+          },
+        },
+      ],
+      $defs: {
+        AgentSchema: {
+          properties: {
+            query: { type: "string", description: "The agent prompt" },
+            tool: { $ref: "#/$defs/Tool" },
+          },
+        },
+        Tool: { properties: { toolName: { type: "string" } } },
+      },
+    };
     const html = renderToStaticMarkup(
-      <ProductDetails
-        processReport={{ elements: [{ type: "Start", name: "start" }] }}
-        lang="en"
+      <ProductDetails processReport={report} lang="en" />,
+    );
+
+    expect(html).toContain(">Components<");
+    const program = html.match(/<details[^>]*>.*?<\/details>/)?.[0];
+    expect(program).toContain(">Smart Workflow Agent<");
+    expect(program).toContain(">example.AgenticProcessCall<");
+    expect(program).toContain(">User Configuration<");
+    expect(program).toContain(">query<");
+    expect(program).toContain(">The agent prompt<");
+    expect(html).toContain(">toolName<");
+    expect(html).toMatch(/<summary[^>]*><span[^>]*>Tool<\/span>/);
+  });
+
+  it("renders a program without user configuration alongside callable processes", () => {
+    const html = renderToStaticMarkup(
+      <ProcessComponents
+        report={{
+          ...processReport,
+          elements: [
+            ...processReport.elements,
+            {
+              type: "ProgramInterface",
+              config: { javaClass: "example.PlainProgram" },
+            },
+          ],
+        }}
+        lang="de"
       />,
     );
-    expect(html).not.toContain("Components");
+
+    expect(html).toContain(">Prozesse<");
+    expect(html).toContain(">Programmelemente<");
+    expect(html).toContain(">PlainProgram<");
+    expect(html).not.toContain(">Benutzerkonfiguration<");
   });
 });
