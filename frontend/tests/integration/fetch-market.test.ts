@@ -14,6 +14,52 @@ import {
 
 const PRODUCT_JSON = JSON.stringify({ installers: [] });
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+const PROCESS_REPORT = JSON.stringify({
+  customField: { kept: true },
+  elements: [
+    {
+      type: "SubProcessCall",
+      name: "call(String)",
+      description: "Retrieve an issue",
+      config: { processCall: "Jira/GetIssue:call(String)" },
+      param: {
+        type: "object",
+        properties: {
+          issueKey: { type: "string", description: "The issue key" },
+          options: {
+            $ref: "#/$defs/Map(Object,Object)",
+            description: "Additional options",
+          },
+        },
+      },
+      result: {
+        type: "object",
+        properties: {
+          issue: { $ref: "#/$defs/Issue", description: "The retrieved issue" },
+          error: { type: "object" },
+        },
+      },
+    },
+    {
+      type: "SubProcessCall",
+      name: "call(String)",
+      config: { processCall: "Jira/GetIssue:call(String)" },
+      param: null,
+    },
+    { type: "Start", name: "start" },
+  ],
+  $defs: {
+    Issue: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Issue identifier" },
+        assignee: { $ref: "#/$defs/User" },
+      },
+    },
+    "Map(Object,Object)": { type: "object" },
+    User: { type: "object", properties: { name: { type: "string" } } },
+  },
+});
 
 function productArtifact(
   id: string,
@@ -445,6 +491,49 @@ describe("versions and Maven resolution", () => {
 });
 
 describe("product.json and installers", () => {
+  it("indexes process components from the latest version only", async () => {
+    maven.artifact("demo-product", {
+      "1.0.0": {
+        "product.json": PRODUCT_JSON,
+        "components/process.json": JSON.stringify({ elements: [] }),
+      },
+      "2.0.0-SNAPSHOT": {
+        "product.json": PRODUCT_JSON,
+        "components/process.json": PROCESS_REPORT,
+      },
+    });
+    await market.product("demo");
+
+    const product = find(await market.fetch(maven), "demo");
+    expect(product.processReport).toEqual(JSON.parse(PROCESS_REPORT));
+    expect(
+      existsSync(
+        market.productCache("demo-product", "1.0.0", "components/process.json"),
+      ),
+    ).toBe(false);
+    expect(
+      await readFile(
+        market.productCache(
+          "demo-product",
+          "2.0.0-SNAPSHOT",
+          "components/process.json",
+        ),
+        "utf8",
+      ),
+    ).toBe(PROCESS_REPORT);
+  });
+
+  it("indexes a process report even when the latest version has no product.json", async () => {
+    maven.artifact("demo-product", {
+      "1.0.0": { "components/process.json": PROCESS_REPORT },
+    });
+    await market.product("demo");
+
+    const product = find(await market.fetch(maven), "demo");
+    expect(product.processReport).toEqual(JSON.parse(PROCESS_REPORT));
+    expect(product.installable).toEqual([]);
+  });
+
   it("publishes a _product.json per version with the version and product name filled in", async () => {
     const json = productJson(
       [
@@ -589,6 +678,31 @@ describe("product.json and installers", () => {
 });
 
 describe("robustness and cache", () => {
+  it("reuses historical cache entries that only contain product.json", async () => {
+    maven.artifact("demo-product", {
+      "1.0.0": { "product.json": PRODUCT_JSON },
+      "2.0.0": { "product.json": PRODUCT_JSON },
+    });
+    await market.product("demo");
+    await market.fetch(maven);
+
+    maven.artifact("demo-product", {
+      "1.0.0": { "product.json": PRODUCT_JSON, "unused.txt": "ignored" },
+      "2.0.0": {
+        "product.json": PRODUCT_JSON,
+        "components/process.json": PROCESS_REPORT,
+      },
+    });
+    const product = find(await market.fetch(maven), "demo");
+    const historicalZip = `${maven.path("demo-product")}/1.0.0/demo-product-1.0.0.zip`;
+
+    expect(maven.requestCount(historicalZip)).toBe(1);
+    expect(product.processReport).toEqual(JSON.parse(PROCESS_REPORT));
+    expect(
+      existsSync(market.productCache("demo-product", "1.0.0", "unused.txt")),
+    ).toBe(false);
+  });
+
   it("never writes zip entries outside the cache folder", async () => {
     maven.artifact("demo-product", {
       "1.0.0": {

@@ -17,6 +17,7 @@ import {
   isSnapshot,
   newestFirst,
 } from "../src/data/versions.ts";
+import type { ProcessReport } from "../src/data/process-report.ts";
 import type { MarketMeta, MavenArtifact } from "./generated/meta.ts";
 import {
   fetchWithRetry,
@@ -47,8 +48,10 @@ const DEFAULT_REPO_URL =
   process.env.MARKET_MAVEN_URL ?? "https://maven.axonivy.com";
 const DEFAULT_TYPE = "iar";
 const CONCURRENCY = 16;
+const PROCESS_REPORT_FILE = "components/process.json";
+const PRODUCT_FILE = "product.json";
 
-const SLIM_FILES = new Set(["product.json"]);
+const SLIM_FILES = new Set([PRODUCT_FILE]);
 
 // Types
 
@@ -100,6 +103,7 @@ export type IndexProduct = {
   readme?: { file: string; baseUrl: string };
   dependency?: IndexDependency;
   mavenDropins?: boolean;
+  processReport?: ProcessReport;
   artifacts: IndexArtifact[];
   changelog?: string;
   // Newest first
@@ -337,11 +341,16 @@ async function ensureCached(
       extractionDir = downloadDir;
     }
     await extractZip(bytes, extractionDir, latest ? undefined : SLIM_FILES);
-    if (latest && existsSync(path.join(extractionDir, "product.json"))) {
-      await cp(
-        path.join(extractionDir, "product.json"),
-        path.join(dir, "product.json"),
-      );
+    if (latest) {
+      async function copyLatest(file: string) {
+        const source = path.join(extractionDir, file);
+        if (!existsSync(source)) return;
+        const target = path.join(dir, file);
+        await mkdir(path.dirname(target), { recursive: true });
+        await cp(source, target);
+      }
+      await copyLatest(PRODUCT_FILE);
+      await copyLatest(PROCESS_REPORT_FILE);
     }
     await writeFile(
       markerFile,
@@ -381,6 +390,20 @@ async function writeProductJson(
   return productJson as ProductJson;
 }
 
+async function readCallableProcessReport(
+  cacheDir: string,
+): Promise<ProcessReport | undefined> {
+  const reportFile = path.join(cacheDir, PROCESS_REPORT_FILE);
+  if (!existsSync(reportFile)) return undefined;
+  const report = JSON.parse(
+    await readFile(reportFile, "utf8"),
+  ) as ProcessReport;
+  if (!report || !Array.isArray(report.elements)) {
+    throw new Error(`${reportFile} does not contain an elements array`);
+  }
+  return report;
+}
+
 type ProductJson = {
   minimumIvyVersion?: string;
   installers?: {
@@ -391,6 +414,12 @@ type ProductJson = {
       repositories?: { url?: string }[];
     };
   }[];
+};
+
+type ProcessedProductVersion = {
+  processReport?: ProcessReport;
+  productJson?: ProductJson;
+  installable?: IndexInstallable;
 };
 
 const ARTIFACT_INSTALLERS = new Set([
@@ -543,7 +572,7 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
     const results = await mapLimit(
       productArtifact.versions,
       CONCURRENCY,
-      async (artifactVersion) => {
+      async (artifactVersion): Promise<ProcessedProductVersion | undefined> => {
         const isLatest = artifactVersion.version === product.featuredVersion;
         const cached = await ensureCached(
           productArtifact,
@@ -560,8 +589,11 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
           const readme = await copyLatestReadmeAssets(downloadDir, meta.id);
           if (readme) product.readme = readme;
 
-          if (!existsSync(path.join(cacheDir, "product.json"))) {
-            return undefined;
+          const processReport = isLatest
+            ? await readCallableProcessReport(cacheDir)
+            : undefined;
+          if (!existsSync(path.join(cacheDir, PRODUCT_FILE))) {
+            return { processReport };
           }
           const productJson = await writeProductJson(
             cacheDir,
@@ -574,6 +606,7 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
             product.mavenDropins = isMavenDropinsOnly(productJson);
           }
           return {
+            processReport,
             productJson,
             installable: {
               version: artifactVersion.version,
@@ -590,8 +623,13 @@ async function processProduct(metaFile: string): Promise<IndexProduct> {
     );
     for (const result of results) {
       if (!result) continue;
-      product.installable.push(result.installable);
-      productJsons.push(result.productJson);
+      if (result.processReport) {
+        product.processReport = result.processReport;
+      }
+      if (result.productJson && result.installable) {
+        product.installable.push(result.installable);
+        productJsons.push(result.productJson);
+      }
     }
   }
   artifacts.push(...(await resolveInstallerArtifacts(meta, productJsons)));

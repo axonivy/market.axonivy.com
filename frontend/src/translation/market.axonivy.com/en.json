@@ -120,11 +120,15 @@
       "demo": "Demo",
       "dependencies": {
         "maven": {
-          "description": "You can consume these as Maven artifacts in your <code>pom.xml</code>.",
+          "description": "You can consume these Ivy Projects as Maven artifacts in your <code>pom.xml</code>.",
           "title": "Maven"
         }
       },
       "description": "Description",
+      "inputParameters": "Input",
+      "models": "Models",
+      "outputParameters": "Output",
+      "processes": "Processes",
       "setup": "Installation Guide"
     }
   }

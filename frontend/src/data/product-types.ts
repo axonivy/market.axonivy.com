@@ -6,6 +6,7 @@ import type {
   IndexInstallable,
 } from "../../scripts/fetch-market";
 import type { DisplayName, MarketMeta } from "../../scripts/generated/meta";
+import type { ProcessReport } from "./process-report";
 
 export const FILTER_VALUES = ["all", "connector", "utils", "demo"] as const;
 export type Filter = (typeof FILTER_VALUES)[number];
@@ -56,6 +57,7 @@ export type Product = Omit<ProductMeta, "vendor" | "vendorUrl" | "cost"> & {
   changelog?: string;
   dependency?: ProductDependency;
   mavenDropins?: boolean;
+  processReport?: ProcessReport;
   artifacts: ProductArtifact[];
   mainArtifactId?: string;
   installable: ProductInstallable[];
@@ -64,8 +66,4 @@ export type Product = Omit<ProductMeta, "vendor" | "vendorUrl" | "cost"> & {
 export type ProductSummary = Pick<
   Product,
   "id" | "name" | "description" | "type" | "featured" | "listPriority"
-> & {
-  logo: string;
-  logoDark?: string;
-  deprecated?: boolean;
-};
+> & { logo: string; logoDark?: string; deprecated?: boolean };
