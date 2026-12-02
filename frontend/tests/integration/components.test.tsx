@@ -249,15 +249,21 @@ describe("Component details", () => {
     ).toThrow('Process report references missing model "Issue"');
   });
 
-  it("does not create a Components tab for a report without callable processes", () => {
-    const html = renderToStaticMarkup(
-      <ProductDetails
-        processReport={{ elements: [{ type: "Start", name: "start" }] }}
-        lang="en"
-      />,
-    );
-    expect(html).not.toContain("Components");
-  });
+  it.each([
+    { scenario: "no process report", report: undefined },
+    {
+      scenario: "a report without documented elements",
+      report: { elements: [{ type: "Start", name: "start" }] },
+    },
+  ])(
+    "shows the Components tab with $scenario and no other content",
+    ({ report }) => {
+      const html = renderToStaticMarkup(
+        <ProductDetails processReport={report} lang="en" />,
+      );
+      expect(html).toContain(">Components<");
+    },
+  );
 
   it("shows a Components tab and resolves program configuration from the report", () => {
     const report: ProcessReport = {

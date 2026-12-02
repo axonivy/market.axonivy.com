@@ -9,7 +9,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Code, H4 } from "@/components/ui/typography";
-import { isDocumentedElement, type ProcessReport } from "@/data/process-report";
+import type { ProcessReport } from "@/data/process-report";
 import type { Readme, ReadmeSections } from "@/data/readme";
 import "@/translation/ui";
 import type { Lang } from "@/translation/ui";
@@ -63,31 +63,25 @@ export default function ProductDetails({
           />
         ),
       })),
-    ...(sections?.components ||
-    processReport?.elements.some(isDocumentedElement) ||
-    maven
-      ? [
-          {
-            value: "components",
-            label: t("productDetails.tabs.components"),
-            content: (
-              <div className="space-y-8">
-                {sections?.components && (
-                  <Markdown
-                    markdown={sections.components}
-                    baseUrl={readme!.baseUrl}
-                    lang={lang}
-                  />
-                )}
-                {processReport && (
-                  <ProcessComponents report={processReport} lang={lang} />
-                )}
-                {maven && <Maven {...maven} lang={lang} />}
-              </div>
-            ),
-          },
-        ]
-      : []),
+    {
+      value: "components",
+      label: t("productDetails.tabs.components"),
+      content: (
+        <div className="space-y-8">
+          {sections?.components && (
+            <Markdown
+              markdown={sections.components}
+              baseUrl={readme!.baseUrl}
+              lang={lang}
+            />
+          )}
+          {processReport && (
+            <ProcessComponents report={processReport} lang={lang} />
+          )}
+          {maven && <Maven {...maven} lang={lang} />}
+        </div>
+      ),
+    },
     ...(changelog?.length
       ? [
           {
@@ -98,10 +92,9 @@ export default function ProductDetails({
         ]
       : []),
   ];
-  const [selectedTab, setSelectedTab] = useState(tabs[0]?.value);
+  const [selectedTab, setSelectedTab] = useState(tabs[0].value);
 
   useEffect(() => {
-    if (tabs.length === 0) return;
     const selectTabFromHash = () => {
       const hash = decodeURIComponent(location.hash.slice(1));
       const isKnownTab = tabs.some(({ value }) => value === hash);
@@ -116,8 +109,6 @@ export default function ProductDetails({
     history.replaceState(history.state, "", `#${value}`);
     setSelectedTab(value);
   }
-
-  if (tabs.length === 0) return null;
 
   return (
     <Tabs

@@ -32,7 +32,3 @@ export type ProcessReport = {
   $defs?: Record<string, ProcessSchema>;
   [key: string]: unknown;
 };
-
-export function isDocumentedElement({ type }: ProcessElement): boolean {
-  return type === "SubProcessCall" || type === "ProgramInterface";
-}
