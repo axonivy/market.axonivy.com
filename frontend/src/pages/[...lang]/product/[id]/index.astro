@@ -129,6 +129,7 @@ const information: InformationRow[] = [
   {
     label: t("productDetails.information.table.label.status"),
     image: product.statusBadgeUrl,
+    href: product.statusBadgeUrl?.replace(/\/badge\.svg(\?.*)?$/, ""),
   },
   {
     label: t("productDetails.information.table.label.more"),
@@ -365,8 +366,17 @@ const information: InformationRow[] = [
                 <TableRow>
                   <TableCell className="align-top">{label}</TableCell>
                   <TableCell className="text-right whitespace-normal items-start">
-                    {image ? (
-                      <img src={image} alt={label} class="ml-auto" />
+                    {image && href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-block align-middle"
+                      >
+                        <img src={image} alt={label} class="block" />
+                      </a>
+                    ) : image ? (
+                      <img src={image} alt={label} class="block ml-auto" />
                     ) : href ? (
                       <a
                         href={href}
