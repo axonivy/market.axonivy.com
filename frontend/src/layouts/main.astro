@@ -12,9 +12,24 @@ const t = i18next.getFixedT(lang);
 
 interface Props {
   redirect?: boolean;
+  title?: string;
+  description?: string;
+  image?: string;
 }
 
-const { redirect = true } = Astro.props as Props;
+const {
+  redirect = true,
+  title,
+  description = t("dashboard.subtitle"),
+  image = "/web-app-manifest-512x512.png",
+} = Astro.props as Props;
+
+const siteName = t("dashboard.title");
+const pageTitle = title ? `${title} | ${siteName}` : siteName;
+const site = Astro.site ?? Astro.url;
+const pageUrl = new URL(Astro.url.pathname, site).href;
+const imageUrl = new URL(image, site).href;
+const ogLocales: Record<Lang, string> = { en: "en_US", de: "de_DE" };
 ---
 
 <html lang={lang}>
@@ -105,7 +120,23 @@ const { redirect = true } = Astro.props as Props;
     <link rel="icon" href="/favicon.ico" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>{t("dashboard.title")}</title>
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={pageUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:alt" content={title ?? siteName} />
+    <meta property="og:locale" content={ogLocales[lang]} />
+    {Object.entries(ogLocales)
+      .filter(([locale]) => locale !== lang)
+      .map(([, ogLocale]) => (
+        <meta property="og:locale:alternate" content={ogLocale} />
+      ))}
+    <meta name="twitter:card" content="summary" />
   </head>
   <body>
     <div class="flex min-h-screen flex-col">

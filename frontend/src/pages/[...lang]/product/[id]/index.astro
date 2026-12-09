@@ -47,6 +47,7 @@ if (!product) {
 const lang = (Astro.currentLocale ?? "en") as Lang;
 const t = i18next.getFixedT(lang);
 const name = localize(product.names, lang, product.name);
+const description = localize(product.descriptions, lang, product.description);
 const installProductName = localize(product.names, "en", product.name);
 
 const sunset = product.sunset;
@@ -137,7 +138,7 @@ const information: InformationRow[] = [
 ];
 ---
 
-<Layout>
+<Layout title={name.trim()} description={description} image={product.logo.src}>
   <div class="flex flex-col gap-12 designer:-mt-12 vscode:-mt-12">
     <Breadcrumb>
       <BreadcrumbList>
