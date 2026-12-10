@@ -1,5 +1,10 @@
 FROM php:8.6-apache
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libonig-dev \
+    && docker-php-ext-install mbstring \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN a2enmod rewrite
 
 # user for jenkins pipeline
