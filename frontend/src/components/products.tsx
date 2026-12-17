@@ -137,6 +137,7 @@ function ProductList({ products, lang }: ProductsProps) {
         <div>
           <InputGroup className="h-10 w-full">
             <InputGroupInput
+              autoFocus
               placeholder={t("dashboard.viewOptions.search.placeholder")}
               value={q}
               onChange={(event) =>
