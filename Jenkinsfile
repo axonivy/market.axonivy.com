@@ -149,7 +149,7 @@ pipeline {
 
     stage('SBOM') {
       when {
-        branch 'master'
+        branch 'main'
       }
 
       steps {
@@ -169,15 +169,15 @@ pipeline {
             }
           }
 
-          sh 'docker run --rm -v "$WORKSPACE:/sbom" cyclonedx/cyclonedx-cli merge --hierarchical --name market.axonivy.com --version master --input-files /sbom/backend/bom.json /sbom/frontend/bom.json --output-file /sbom/full-sbom.json'
-          uploadBOM(projectName: 'market.axonivy.com', projectVersion: 'master', bomFile: 'full-sbom.json')
+          sh 'docker run --rm -v "$WORKSPACE:/sbom" cyclonedx/cyclonedx-cli merge --hierarchical --name market.axonivy.com --version main --input-files /sbom/backend/bom.json /sbom/frontend/bom.json --output-file /sbom/full-sbom.json'
+          uploadBOM(projectName: 'market.axonivy.com', projectVersion: 'main', bomFile: 'full-sbom.json')
         }
       }
     }
 
     stage('deploy') {
       when {
-        branch 'master'
+        branch 'main'
       }
       steps {
         script {
