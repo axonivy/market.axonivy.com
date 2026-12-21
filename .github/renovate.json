@@ -25,6 +25,6 @@
       "groupSlug": "backend-non-major"
     }
   ],
-  "baseBranchPatterns": ["master"],
+  "baseBranchPatterns": ["main"],
   "rebaseWhen": "conflicted"
 }
